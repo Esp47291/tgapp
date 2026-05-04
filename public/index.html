@@ -15,6 +15,7 @@
       </header>
 
       <section id="catalogPage" class="page">
+        <div id="promoStrip" class="promo-strip" aria-live="polite"></div>
         <h2>Товары</h2>
         <div id="products" class="products"></div>
 
@@ -90,19 +91,22 @@
           </div>
         </div>
 
-        <h3>Товары (добавить/изменить/удалить)</h3>
-        <form id="productForm" class="admin-form">
-          <input id="productId" placeholder="id (напр. og-go-new)" required />
-          <input id="productBrand" placeholder="Бренд" required />
-          <input id="productName" placeholder="Название" required />
-          <input id="productPrice" type="number" min="0" placeholder="Цена" required />
-          <input id="productImage" placeholder="Ссылка на фото (или /images/...)" />
-          <div class="admin-actions">
-            <button type="submit">Добавить товар</button>
-            <button id="updateProductBtn" type="button" class="secondary-btn">Обновить товар</button>
-            <button id="deleteProductBtn" type="button" class="danger-btn">Удалить товар</button>
-          </div>
-        </form>
+        <div class="admin-bot-hint">
+          <strong>Новые товары и фото — только через бота</strong>
+          <p><code>/addproduct</code> — создать товар и прислать фото</p>
+          <p><code>/bindimage id</code> — сменить фото у существующего товара (быстрее всего)</p>
+        </div>
+
+        <h3>Товары: редактировать и удалить</h3>
+        <p class="muted">Наведи на строку — кнопки «Изменить» и «Удалить» (на телефоне кнопки всегда видны)</p>
+        <div id="adminProductList" class="admin-product-list"></div>
+
+        <h3>Акции на витрине</h3>
+        <p class="muted">Показываются над каталогом. Нажми «Добавить акцию», заполни текст и в конце нажми «Сохранить настройки» внизу страницы.</p>
+        <div class="promo-admin-toolbar">
+          <button type="button" id="addPromoBtn" class="promo-add-btn">+ Добавить акцию</button>
+        </div>
+        <div id="promoAdminRows" class="promo-admin-rows"></div>
 
         <h3>Ссылки и контакты</h3>
         <form id="settingsForm" class="admin-form">
@@ -118,6 +122,26 @@
         </form>
         <p id="adminStatus" class="status"></p>
       </section>
+
+      <div id="productEditModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="productEditTitle">
+        <div class="modal-backdrop" id="productEditBackdrop"></div>
+        <div class="modal-card">
+          <h3 id="productEditTitle">Редактировать товар</h3>
+          <p class="muted small">Текущий id: <code id="editCurrentId"></code></p>
+          <label> Новый id (только если переименовываешь) <input type="text" id="editNewId" placeholder="Оставь пустым, если не меняешь" /> </label>
+          <label> Бренд <input type="text" id="editBrand" /> </label>
+          <label> Название <input type="text" id="editName" /> </label>
+          <label> Цена (₽) <input type="number" id="editPrice" min="0" step="1" /> </label>
+          <label> Ссылка на картинку (опционально, если хостишь файл сам) <input type="text" id="editImageUrl" placeholder="/images/... или https://..." /> </label>
+          <p class="photo-hint">
+            <strong>Фото из Telegram:</strong> в боте отправь <code>/bindimage</code> и id товара — пришли одно фото. Так надёжнее, чем ссылка.
+          </p>
+          <div class="modal-actions">
+            <button type="button" id="saveProductEditBtn" class="primary-btn">Сохранить</button>
+            <button type="button" id="closeProductEditBtn" class="secondary-btn">Отмена</button>
+          </div>
+        </div>
+      </div>
 
       <section class="meta">
         <p id="pickupInfo">Самовывоз: Цивильская 3, ежедневно с 10:00 до 24:00</p>

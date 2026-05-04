@@ -1,5 +1,6 @@
 const fs = require("fs/promises");
 const path = require("path");
+const crypto = require("crypto");
 const express = require("express");
 const dotenv = require("dotenv");
 const { Telegraf, Markup } = require("telegraf");
@@ -31,6 +32,25 @@ const PRODUCTS_FILE = path.join(DATA_DIR, "products.json");
 const ORDERS_FILE = path.join(DATA_DIR, "orders.json");
 const SETTINGS_FILE = path.join(DATA_DIR, "settings.json");
 const pendingImageBinding = new Map();
+/** @type {Map<number, { step: string, data: Record<string, string | number> }>} */
+const pendingAddProduct = new Map();
+
+function clearAdminWizard(chatId) {
+  pendingImageBinding.delete(chatId);
+  pendingAddProduct.delete(chatId);
+}
+
+const ADD_STEPS = {
+  ID: "id",
+  BRAND: "brand",
+  NAME: "name",
+  PRICE: "price",
+  PHOTO: "photo"
+};
+
+function isValidProductId(id) {
+  return /^[a-z0-9][a-z0-9-]{0,63}$/i.test(id);
+}
 
 const defaultSettings = {
   supportLink: "https://t.me/AK_TTR2",
@@ -40,8 +60,52 @@ const defaultSettings = {
   pickupAddress: "Цивильская 3",
   pickupHours: "10:00-24:00",
   transferPaymentText: "Переводом: 89373783378 (Сбер)",
-  cashPaymentText: "Наличкой"
+  cashPaymentText: "Наличкой",
+  promotions: []
 };
+
+/**
+ * Проверка подписи Telegram WebApp initData (официальный алгоритм).
+ * @returns {number|null} user id или null
+ */
+function verifyWebAppInitData(initData) {
+  if (!BOT_TOKEN || !initData || typeof initData !== "string") {
+    return null;
+  }
+  try {
+    const params = new URLSearchParams(initData);
+    const hash = params.get("hash");
+    if (!hash) {
+      return null;
+    }
+    const pairs = [];
+    for (const [key, value] of params.entries()) {
+      if (key !== "hash") {
+        pairs.push([key, value]);
+      }
+    }
+    pairs.sort((a, b) => a[0].localeCompare(b[0]));
+    const dataCheckString = pairs.map(([k, v]) => `${k}=${v}`).join("\n");
+    const secretKey = crypto.createHmac("sha256", "WebAppData").update(BOT_TOKEN).digest();
+    const calculated = crypto.createHmac("sha256", secretKey).update(dataCheckString).digest("hex");
+    if (calculated !== hash) {
+      return null;
+    }
+    const authDate = Number(params.get("auth_date"));
+    if (Number.isFinite(authDate) && Date.now() / 1000 - authDate > 48 * 3600) {
+      return null;
+    }
+    const userRaw = params.get("user");
+    if (!userRaw) {
+      return null;
+    }
+    const user = JSON.parse(userRaw);
+    const id = Number(user.id);
+    return Number.isFinite(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
 
 const app = express();
 app.use(express.json({ limit: "1mb" }));
@@ -57,11 +121,19 @@ function isAdminId(value) {
 }
 
 function adminOnly(req, res, next) {
-  const tgUserId = Number(req.get("x-telegram-user-id"));
-  if (!isAdminId(tgUserId)) {
+  const initData = req.get("x-telegram-init-data") || "";
+  const verifiedId = verifyWebAppInitData(initData);
+  if (!verifiedId) {
+    res.status(401).json({
+      error: "Нужна авторизация Telegram Mini App (открой магазин из бота, не из браузера)"
+    });
+    return;
+  }
+  if (!isAdminId(verifiedId)) {
     res.status(403).json({ error: "Недостаточно прав" });
     return;
   }
+  req.telegramUserId = verifiedId;
   next();
 }
 
@@ -106,16 +178,6 @@ async function readSettings() {
 
 async function writeSettings(settings) {
   await writeJsonFile(SETTINGS_FILE, settings);
-}
-
-function sanitizeProductPayload(payload) {
-  return {
-    id: String(payload?.id || "").trim(),
-    brand: String(payload?.brand || "").trim(),
-    name: String(payload?.name || "").trim(),
-    price: Math.max(0, Number(payload?.price || 0)),
-    imageUrl: String(payload?.imageUrl || "").trim()
-  };
 }
 
 function sanitizeOrderPayload(payload) {
@@ -174,8 +236,10 @@ app.get("/api/settings", async (_req, res) => {
 });
 
 app.get("/api/me", (req, res) => {
-  const tgUserId = Number(req.get("x-telegram-user-id"));
-  res.json({ isAdmin: isAdminId(tgUserId), adminIdsConfigured: ADMIN_IDS.length > 0 });
+  const initData = req.get("x-telegram-init-data") || "";
+  const verifiedId = verifyWebAppInitData(initData);
+  const isAdmin = verifiedId ? isAdminId(verifiedId) : false;
+  res.json({ isAdmin, adminIdsConfigured: ADMIN_IDS.length > 0 });
 });
 
 app.post("/api/orders", async (req, res) => {
@@ -239,36 +303,8 @@ app.patch("/api/admin/orders/:id/status", adminOnly, async (req, res) => {
   }
 });
 
-app.get("/api/admin/products", adminOnly, async (_req, res) => {
-  try {
-    res.json(await readProducts());
-  } catch {
-    res.status(500).json({ error: "Не удалось загрузить товары" });
-  }
-});
-
-app.post("/api/admin/products", adminOnly, async (req, res) => {
-  const product = sanitizeProductPayload(req.body);
-  if (!product.id || !product.brand || !product.name) {
-    res.status(400).json({ error: "id, brand, name обязательны" });
-    return;
-  }
-  try {
-    const products = await readProducts();
-    if (products.some((item) => item.id === product.id)) {
-      res.status(400).json({ error: "Товар с таким id уже существует" });
-      return;
-    }
-    products.push(product);
-    await writeProducts(products);
-    res.json({ ok: true, product });
-  } catch {
-    res.status(500).json({ error: "Не удалось добавить товар" });
-  }
-});
-
 app.put("/api/admin/products/:id", adminOnly, async (req, res) => {
-  const payload = sanitizeProductPayload(req.body);
+  const body = req.body || {};
   try {
     const products = await readProducts();
     const target = products.find((item) => item.id === req.params.id);
@@ -276,10 +312,33 @@ app.put("/api/admin/products/:id", adminOnly, async (req, res) => {
       res.status(404).json({ error: "Товар не найден" });
       return;
     }
-    target.brand = payload.brand || target.brand;
-    target.name = payload.name || target.name;
-    target.price = Number.isFinite(payload.price) ? payload.price : target.price;
-    target.imageUrl = payload.imageUrl || target.imageUrl;
+    if (body.brand !== undefined) {
+      target.brand = String(body.brand).trim() || target.brand;
+    }
+    if (body.name !== undefined) {
+      target.name = String(body.name).trim() || target.name;
+    }
+    if (body.price !== undefined) {
+      const p = Number(body.price);
+      if (Number.isFinite(p) && p >= 0) {
+        target.price = p;
+      }
+    }
+    if (body.imageUrl !== undefined) {
+      target.imageUrl = String(body.imageUrl).trim();
+    }
+    const newId = String(body.newId || "").trim();
+    if (newId && newId !== target.id) {
+      if (!isValidProductId(newId)) {
+        res.status(400).json({ error: "Некорректный новый id" });
+        return;
+      }
+      if (products.some((item) => item.id === newId)) {
+        res.status(400).json({ error: "Такой id уже занят" });
+        return;
+      }
+      target.id = newId;
+    }
     await writeProducts(products);
     res.json({ ok: true, product: target });
   } catch {
@@ -310,18 +369,35 @@ app.get("/api/admin/settings", adminOnly, async (_req, res) => {
   }
 });
 
+function sanitizePromotions(raw) {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  return raw
+    .slice(0, 30)
+    .map((item, index) => ({
+      id: String(item?.id || `promo_${Date.now()}_${index}`).slice(0, 64),
+      title: String(item?.title || "").slice(0, 120),
+      text: String(item?.text || "").slice(0, 800),
+      link: String(item?.link || "").trim().slice(0, 500),
+      enabled: Boolean(item?.enabled)
+    }))
+    .filter((item) => item.title.trim() || item.text.trim());
+}
+
 app.put("/api/admin/settings", adminOnly, async (req, res) => {
   const current = await readSettings();
   const next = {
     ...current,
-    supportLink: String(req.body?.supportLink || current.supportLink).trim(),
-    supportTitle: String(req.body?.supportTitle || current.supportTitle).trim(),
-    reviewsLink: String(req.body?.reviewsLink || current.reviewsLink).trim(),
-    reviewsTitle: String(req.body?.reviewsTitle || current.reviewsTitle).trim(),
-    pickupAddress: String(req.body?.pickupAddress || current.pickupAddress).trim(),
-    pickupHours: String(req.body?.pickupHours || current.pickupHours).trim(),
-    transferPaymentText: String(req.body?.transferPaymentText || current.transferPaymentText).trim(),
-    cashPaymentText: String(req.body?.cashPaymentText || current.cashPaymentText).trim()
+    supportLink: String(req.body?.supportLink ?? current.supportLink).trim(),
+    supportTitle: String(req.body?.supportTitle ?? current.supportTitle).trim(),
+    reviewsLink: String(req.body?.reviewsLink ?? current.reviewsLink).trim(),
+    reviewsTitle: String(req.body?.reviewsTitle ?? current.reviewsTitle).trim(),
+    pickupAddress: String(req.body?.pickupAddress ?? current.pickupAddress).trim(),
+    pickupHours: String(req.body?.pickupHours ?? current.pickupHours).trim(),
+    transferPaymentText: String(req.body?.transferPaymentText ?? current.transferPaymentText).trim(),
+    cashPaymentText: String(req.body?.cashPaymentText ?? current.cashPaymentText).trim(),
+    promotions: req.body?.promotions !== undefined ? sanitizePromotions(req.body.promotions) : current.promotions || []
   };
   await writeSettings(next);
   res.json({ ok: true, settings: next });
@@ -368,9 +444,41 @@ if (BOT_TOKEN) {
       [
         "Команды:",
         "/start - открыть Mini App",
-        "/bindimage <productId> - привязать фото к товару (для админа)",
-        "/products - список id товаров"
+        "/addproduct - создать новый товар по шагам + фото в чат (админ)",
+        "/bindimage <productId> - сменить фото у существующего товара (админ)",
+        "/products - список id товаров (админ)",
+        "/cancel - отменить создание товара или привязку фото"
       ].join("\n")
+    );
+  });
+
+  bot.command("cancel", (ctx) => {
+    if (!isAdminUser(ctx)) {
+      ctx.reply("Недостаточно прав");
+      return;
+    }
+    if (!pendingAddProduct.has(ctx.chat.id) && !pendingImageBinding.has(ctx.chat.id)) {
+      ctx.reply("Нечего отменять.");
+      return;
+    }
+    clearAdminWizard(ctx.chat.id);
+    ctx.reply("Ок, сбросил. Можно начать заново: /addproduct или /bindimage.");
+  });
+
+  bot.command("addproduct", async (ctx) => {
+    if (!isAdminUser(ctx)) {
+      ctx.reply("Недостаточно прав");
+      return;
+    }
+    pendingImageBinding.delete(ctx.chat.id);
+    pendingAddProduct.set(ctx.chat.id, { step: ADD_STEPS.ID, data: {} });
+    await ctx.reply(
+      [
+        "Создание нового товара.",
+        "Шаг 1 из 5: пришли **id** товара (латиница, цифры, дефисы), например: `my-brand-flavor`",
+        "Отмена: /cancel"
+      ].join("\n"),
+      { parse_mode: "Markdown" }
     );
   });
 
@@ -401,13 +509,146 @@ if (BOT_TOKEN) {
       return;
     }
     pendingImageBinding.set(ctx.chat.id, productId.trim());
+    pendingAddProduct.delete(ctx.chat.id);
     ctx.reply("Теперь отправь одно фото следующим сообщением.");
   });
+
+  bot.on("text", async (ctx, next) => {
+    if (!isAdminUser(ctx)) {
+      return next();
+    }
+    const text = String(ctx.message?.text || "").trim();
+    if (text.startsWith("/")) {
+      return next();
+    }
+    const wizard = pendingAddProduct.get(ctx.chat.id);
+    if (!wizard) {
+      return next();
+    }
+
+    try {
+      if (wizard.step === ADD_STEPS.ID) {
+        const id = text.replace(/\s+/g, "");
+        if (!isValidProductId(id)) {
+          await ctx.reply("Некорректный id. Допустимы латиница, цифры и дефис, например: duall-new-ice");
+          return;
+        }
+        const products = await readProducts();
+        if (products.some((p) => p.id === id)) {
+          await ctx.reply("Такой id уже есть. Придумай другой или используй /bindimage для фото.");
+          return;
+        }
+        wizard.data.id = id;
+        wizard.step = ADD_STEPS.BRAND;
+        await ctx.reply("Шаг 2: пришли **бренд** товара (одной строкой).", { parse_mode: "Markdown" });
+        return;
+      }
+      if (wizard.step === ADD_STEPS.BRAND) {
+        if (!text) {
+          await ctx.reply("Бренд не может быть пустым.");
+          return;
+        }
+        wizard.data.brand = text;
+        wizard.step = ADD_STEPS.NAME;
+        await ctx.reply("Шаг 3: пришли **название** (вкус / полное имя).", { parse_mode: "Markdown" });
+        return;
+      }
+      if (wizard.step === ADD_STEPS.NAME) {
+        if (!text) {
+          await ctx.reply("Название не может быть пустым.");
+          return;
+        }
+        wizard.data.name = text;
+        wizard.step = ADD_STEPS.PRICE;
+        await ctx.reply("Шаг 4: пришли **цену** числом (например: 450).", { parse_mode: "Markdown" });
+        return;
+      }
+      if (wizard.step === ADD_STEPS.PRICE) {
+        const price = Number(text.replace(",", "."));
+        if (!Number.isFinite(price) || price < 0) {
+          await ctx.reply("Нужно положительное число, например 450");
+          return;
+        }
+        wizard.data.price = price;
+        wizard.step = ADD_STEPS.PHOTO;
+        await ctx.reply(
+          [
+            "Шаг 5: отправь **одно фото** товара следующим сообщением.",
+            "Или напиши **пропустить** — товар создастся без картинки, потом можно: /bindimage <id>",
+            "Отмена: /cancel"
+          ].join("\n"),
+          { parse_mode: "Markdown" }
+        );
+        return;
+      }
+      if (wizard.step === ADD_STEPS.PHOTO) {
+        const lower = text.toLowerCase();
+        if (lower === "пропустить" || lower === "skip") {
+          await finalizeNewProduct(ctx, "");
+          return;
+        }
+        await ctx.reply("Сейчас жду **фото** или напиши **пропустить**.", { parse_mode: "Markdown" });
+        return;
+      }
+    } catch (err) {
+      console.error("addproduct wizard:", err.message);
+      await ctx.reply("Ошибка, попробуй /addproduct снова.");
+      clearAdminWizard(ctx.chat.id);
+    }
+    return next();
+  });
+
+  async function finalizeNewProduct(ctx, imageUrl) {
+    const wizard = pendingAddProduct.get(ctx.chat.id);
+    if (!wizard || wizard.step !== ADD_STEPS.PHOTO) {
+      return;
+    }
+    const { id, brand, name, price } = wizard.data;
+    if (!id || !brand || !name || price === undefined) {
+      pendingAddProduct.delete(ctx.chat.id);
+      await ctx.reply("Данные потерялись. Начни снова: /addproduct");
+      return;
+    }
+    const products = await readProducts();
+    if (products.some((p) => p.id === id)) {
+      pendingAddProduct.delete(ctx.chat.id);
+      await ctx.reply("Такой id уже появился. /addproduct заново.");
+      return;
+    }
+    products.push({
+      id: String(id),
+      brand: String(brand),
+      name: String(name),
+      price: Number(price),
+      imageUrl: imageUrl || ""
+    });
+    await writeProducts(products);
+    pendingAddProduct.delete(ctx.chat.id);
+    await ctx.reply(`Готово: ${brand} ${name} (${price} ₽). id: \`${id}\``, { parse_mode: "Markdown" });
+  }
 
   bot.on("photo", async (ctx) => {
     if (!isAdminUser(ctx)) {
       return;
     }
+    const wizard = pendingAddProduct.get(ctx.chat.id);
+    if (wizard?.step === ADD_STEPS.PHOTO) {
+      try {
+        const photos = ctx.message.photo || [];
+        const best = photos[photos.length - 1];
+        if (!best) {
+          ctx.reply("Фото не найдено, попробуй еще раз.");
+          return;
+        }
+        const fileLink = await ctx.telegram.getFileLink(best.file_id);
+        await finalizeNewProduct(ctx, fileLink.toString());
+      } catch {
+        pendingAddProduct.delete(ctx.chat.id);
+        ctx.reply("Ошибка при сохранении товара.");
+      }
+      return;
+    }
+
     const productId = pendingImageBinding.get(ctx.chat.id);
     if (!productId) {
       return;

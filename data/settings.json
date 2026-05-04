@@ -6,5 +6,6 @@
   "pickupAddress": "Цивильская 3",
   "pickupHours": "10:00-24:00",
   "transferPaymentText": "Переводом: 89373783378 (Сбер)",
-  "cashPaymentText": "Наличкой"
+  "cashPaymentText": "Наличкой",
+  "promotions": []
 }
