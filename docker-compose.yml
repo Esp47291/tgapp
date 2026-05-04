@@ -1,0 +1,14 @@
+services:
+  tgshop:
+    build: .
+    container_name: tgshop-miniapp
+    extra_hosts:
+      - "api.telegram.org:149.154.167.220"
+      - "osx.telegram.org:149.154.167.220"
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./data:/app/data
+    env_file:
+      - .env
+    restart: unless-stopped

@@ -1,0 +1,58 @@
+[
+  {
+    "id": "duall-fruit-ice",
+    "brand": "DUALL",
+    "name": "Фруктовый лед",
+    "price": 450,
+    "imageUrl": "/images/duall-fruit-ice.png"
+  },
+  {
+    "id": "duall-ice-cherry-strawberry",
+    "brand": "DUALL",
+    "name": "Ледяная вишня клубника",
+    "price": 450,
+    "imageUrl": "/images/duall-ice-cherry-strawberry.png"
+  },
+  {
+    "id": "og-go-acid-rasp-energy",
+    "brand": "OG GO ACID",
+    "name": "Кислый энергетик с малиной",
+    "price": 450,
+    "imageUrl": "/images/og-go-acid-rasp-energy.png"
+  },
+  {
+    "id": "og-go-acid-sour-bears",
+    "brand": "OG GO ACID",
+    "name": "Кислые мармеладные мишки",
+    "price": 450,
+    "imageUrl": "/images/og-go-acid-sour-bears.png"
+  },
+  {
+    "id": "og-go-max-watermelon-energy",
+    "brand": "OG GO MAX",
+    "name": "Энергетик с арбузом",
+    "price": 450,
+    "imageUrl": "/images/og-go-max-watermelon-energy.png"
+  },
+  {
+    "id": "og-go-max-mango-banana",
+    "brand": "OG GO MAX",
+    "name": "Манго банан",
+    "price": 450,
+    "imageUrl": "/images/og-go-max-mango-banana.png"
+  },
+  {
+    "id": "malasian-catswill-fresh-strawberry",
+    "brand": "MALASIAN & CATSWILL",
+    "name": "Свежая клубника",
+    "price": 450,
+    "imageUrl": "/images/malasian-catswill-fresh-strawberry.png"
+  },
+  {
+    "id": "malasian-catswill-yogurt-crush",
+    "brand": "MALASIAN & CATSWILL",
+    "name": "Дынно земляничная резинка",
+    "price": 450,
+    "imageUrl": "/images/malasian-catswill-yogurt-crush.png"
+  }
+]

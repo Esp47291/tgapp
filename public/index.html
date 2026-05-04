@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>TG Shop Mini App</title>
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  </head>
+  <body>
+    <main class="container">
+      <header class="header">
+        <h1>Мини-магазин</h1>
+        <p>Поды и никотиновые жидкости</p>
+      </header>
+
+      <section id="catalogPage" class="page">
+        <h2>Товары</h2>
+        <div id="products" class="products"></div>
+
+        <div class="cart-panel">
+          <div class="cart-head">
+            <h3>Корзина</h3>
+            <span id="cartCount" class="badge">0</span>
+          </div>
+          <div id="cartItems" class="cart-items">Корзина пуста</div>
+          <button id="goCheckoutBtn" type="button" disabled>Перейти к оформлению</button>
+        </div>
+      </section>
+
+      <section id="checkoutPage" class="order-section page hidden">
+        <h2>Оформление заявки</h2>
+        <button id="backToCatalogBtn" class="secondary-btn" type="button">Назад к товарам</button>
+        <form id="orderForm">
+          <label>
+            Товары в заявке
+            <textarea id="cartSummary" disabled placeholder="Добавь товары в корзину"></textarea>
+          </label>
+          <label>
+            ФИО
+            <input id="fullName" type="text" required />
+          </label>
+          <label>
+            Номер телефона
+            <input id="phone" type="tel" required />
+          </label>
+          <fieldset>
+            <legend>Оплата</legend>
+            <label class="inline">
+              <input type="radio" name="payment" value="transfer" checked />
+              <span id="transferPaymentLabel">Переводом: 89373783378 (Сбер)</span>
+            </label>
+            <label class="inline">
+              <input type="radio" name="payment" value="cash" />
+              <span id="cashPaymentLabel">Наличкой</span>
+            </label>
+          </fieldset>
+          <fieldset>
+            <legend>Получение</legend>
+            <label class="inline">
+              <input type="radio" name="shipping" value="pickup" checked />
+              Забрать на месте: Цивильская 3 (10:00-24:00)
+            </label>
+            <label class="inline muted">
+              <input type="radio" name="shipping" value="delivery" disabled />
+              Доставка (временно недоступна)
+            </label>
+          </fieldset>
+          <label>
+            Комментарий + примерное время, когда заберете
+            <textarea id="orderComment" placeholder="Например: заберу примерно в 19:30"></textarea>
+          </label>
+          <button id="submitBtn" type="submit">Отправить заявку</button>
+        </form>
+        <p id="status" class="status"></p>
+      </section>
+
+      <section id="adminPanel" class="order-section hidden">
+        <h2>Админ-панель</h2>
+        <p class="muted">Видна только администраторам</p>
+
+        <div class="admin-grid">
+          <div>
+            <h3>Активные заявки</h3>
+            <div id="activeOrders" class="admin-list">Нет активных заявок</div>
+          </div>
+          <div>
+            <h3>История заявок</h3>
+            <div id="historyOrders" class="admin-list">История пуста</div>
+          </div>
+        </div>
+
+        <h3>Товары (добавить/изменить/удалить)</h3>
+        <form id="productForm" class="admin-form">
+          <input id="productId" placeholder="id (напр. og-go-new)" required />
+          <input id="productBrand" placeholder="Бренд" required />
+          <input id="productName" placeholder="Название" required />
+          <input id="productPrice" type="number" min="0" placeholder="Цена" required />
+          <input id="productImage" placeholder="Ссылка на фото (или /images/...)" />
+          <div class="admin-actions">
+            <button type="submit">Добавить товар</button>
+            <button id="updateProductBtn" type="button" class="secondary-btn">Обновить товар</button>
+            <button id="deleteProductBtn" type="button" class="danger-btn">Удалить товар</button>
+          </div>
+        </form>
+
+        <h3>Ссылки и контакты</h3>
+        <form id="settingsForm" class="admin-form">
+          <input id="supportTitle" placeholder="Текст поддержки (напр. @AK_TTR2)" />
+          <input id="supportLink" placeholder="Ссылка поддержки" />
+          <input id="reviewsTitle" placeholder="Текст отзывов" />
+          <input id="reviewsLink" placeholder="Ссылка отзывов" />
+          <input id="pickupAddress" placeholder="Адрес самовывоза" />
+          <input id="pickupHours" placeholder="Время самовывоза (напр. 10:00-24:00)" />
+          <input id="transferPaymentText" placeholder="Оплата переводом (текст)" />
+          <input id="cashPaymentText" placeholder="Оплата наличкой (текст)" />
+          <button type="submit">Сохранить настройки</button>
+        </form>
+        <p id="adminStatus" class="status"></p>
+      </section>
+
+      <section class="meta">
+        <p id="pickupInfo">Самовывоз: Цивильская 3, ежедневно с 10:00 до 24:00</p>
+        <p>Поддержка: <a id="supportLinkNode" href="https://t.me/AK_TTR2" target="_blank">@AK_TTR2</a></p>
+        <p>Отзывы: <a id="reviewsLinkNode" href="https://t.me/turboreview21" target="_blank">t.me/turboreview21</a></p>
+      </section>
+    </main>
+    <script src="/script.js"></script>
+  </body>
+  </html>

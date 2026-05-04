@@ -1,0 +1,14 @@
+{
+  "name": "tgshop-miniapp",
+  "version": "0.1.0",
+  "description": "Simple Telegram Mini App shop prototype",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "express": "^4.21.0",
+    "telegraf": "^4.16.3"
+  }
+}
